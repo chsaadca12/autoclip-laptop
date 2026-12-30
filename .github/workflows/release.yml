@@ -1,0 +1,39 @@
+name: Release
+on:
+  workflow_dispatch:
+    inputs:
+      tag: { description: "Version", default: "v2.0.0", required: true }
+      sha: { description: "SHA-256 of AutoClip.zip", required: true }
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TAG: ${{ inputs.tag }}
+      SHA: ${{ inputs.sha }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Join the pieces
+        run: |
+          for n in $(seq 0 399); do
+            code=$(curl -s --retry 6 --retry-all-errors --max-time 300 -o part -w '%{http_code}' "https://autoclip-app.pages.dev/api/app/$n")
+            [ "$code" = 404 ] && break
+            [ "$code" = 200 ] || { echo "piece $n: $code"; exit 1; }
+            cat part >> AutoClip.zip
+            echo "$SHA  AutoClip.zip" | sha256sum -c --status && break || true
+          done
+          ls -l AutoClip.zip
+          echo "$SHA  AutoClip.zip" | sha256sum -c
+      - name: Release
+        run: |
+          cat > notes.md <<'N'
+          1. Download AutoClip.zip below.
+          2. Right-click it, choose Extract all.
+          3. Open the folder and double-click AutoClip.
+
+          For Windows 10 and 11. The app asks autoclip-app.pages.dev when it starts and every 10 minutes whether it may work (a number for the laptop, the version, and your name if you wrote one). Your videos are never sent there. The maker can stop the app. More in READ ME.txt and LICENSES.txt.
+          N
+          if gh release view "$TAG" >/dev/null 2>&1; then gh release upload "$TAG" AutoClip.zip --clobber; else gh release create "$TAG" AutoClip.zip --title "AutoClip for Windows" --notes-file notes.md --latest; fi
