@@ -3,7 +3,8 @@ on:
   workflow_dispatch:
     inputs:
       tag: { description: "Version", default: "v2.0.0", required: true }
-      sha: { description: "SHA-256 of AutoClip.zip", required: true }
+      sha: { description: "SHA-256 of the file", required: true }
+      file: { description: "File", type: choice, options: ["AutoClip.zip", "fx.zip"], default: "AutoClip.zip", required: true }
 permissions:
   contents: write
 jobs:
@@ -13,6 +14,7 @@ jobs:
     env:
       TAG: ${{ inputs.tag }}
       SHA: ${{ inputs.sha }}
+      FILE: ${{ inputs.file }}
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
@@ -22,12 +24,18 @@ jobs:
             code=$(curl -s --retry 6 --retry-all-errors --max-time 300 -o part -w '%{http_code}' "https://autoclip-app.pages.dev/api/app/$n")
             [ "$code" = 404 ] && break
             [ "$code" = 200 ] || { echo "piece $n: $code"; exit 1; }
-            cat part >> AutoClip.zip
-            echo "$SHA  AutoClip.zip" | sha256sum -c --status && break || true
+            cat part >> "$FILE"
+            echo "$SHA  $FILE" | sha256sum -c --status && break || true
           done
-          ls -l AutoClip.zip
-          echo "$SHA  AutoClip.zip" | sha256sum -c
+          ls -l "$FILE"
+          echo "$SHA  $FILE" | sha256sum -c
+      - name: Part that the app loads by itself
+        if: inputs.file == 'fx.zip'
+        run: |
+          echo "The app loads this by itself when you want the effects. Nothing here is needed to install it." > notes.md
+          if gh release view "$TAG" >/dev/null 2>&1; then gh release upload "$TAG" fx.zip --clobber; else gh release create "$TAG" fx.zip --title "Pictures of the effects" --notes-file notes.md --latest=false; fi
       - name: Release
+        if: inputs.file == 'AutoClip.zip'
         run: |
           cat > notes.md <<'N'
           1. Download AutoClip.zip below.
